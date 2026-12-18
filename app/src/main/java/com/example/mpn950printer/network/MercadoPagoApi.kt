@@ -40,22 +40,28 @@ class MercadoPagoApi(
             }
         }
 
-    suspend fun printImage(
+    suspend fun sendAction(
         accessToken: String,
         terminalId: String,
         externalReference: String,
-        base64Content: String
+        subtype: String,
+        content: String,
+        extraConfig: JSONObject? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
+            val pointConfig = JSONObject().apply {
+                put("terminal_id", terminalId.trim())
+                put("subtype", subtype)
+                if (extraConfig != null) {
+                    put("launcher_config", extraConfig)
+                }
+            }
             val payload = JSONObject().apply {
                 put("type", "print")
                 put("external_reference", externalReference)
-                put("content", base64Content)
+                put("content", content)
                 put("config", JSONObject().apply {
-                    put("point", JSONObject().apply {
-                        put("terminal_id", terminalId.trim())
-                        put("subtype", "image")
-                    })
+                    put("point", pointConfig)
                 })
             }
 
@@ -70,11 +76,51 @@ class MercadoPagoApi(
             client.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
-                    error("Erro ao enviar impressão (${resp.code}): $body")
+                    error("Erro ao enviar ação (${resp.code}): $body")
                 }
                 val actionId = JSONObject(body).optString("id", "enviado")
-                "Impressão enviada (ID: $actionId)"
+                "Ação enviada (ID: $actionId)"
             }
         }
     }
+
+    suspend fun printImage(
+        accessToken: String,
+        terminalId: String,
+        externalReference: String,
+        base64Content: String
+    ): Result<String> = sendAction(
+        accessToken = accessToken,
+        terminalId = terminalId,
+        externalReference = externalReference,
+        subtype = "image",
+        content = base64Content
+    )
+
+    suspend fun printText(
+        accessToken: String,
+        terminalId: String,
+        externalReference: String,
+        text: String
+    ): Result<String> = sendAction(
+        accessToken = accessToken,
+        terminalId = terminalId,
+        externalReference = externalReference,
+        subtype = "custom",
+        content = text
+    )
+
+    suspend fun syncHomeShortcuts(
+        accessToken: String,
+        terminalId: String,
+        externalReference: String,
+        shortcutsJson: JSONObject
+    ): Result<String> = sendAction(
+        accessToken = accessToken,
+        terminalId = terminalId,
+        externalReference = externalReference,
+        subtype = "launcher_config",
+        content = shortcutsJson.toString(),
+        extraConfig = shortcutsJson
+    )
 }
